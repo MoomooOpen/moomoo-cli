@@ -94,6 +94,7 @@ moomoo account list
 
 ```bash
 moomoo quote HK.00700 US.AAPL --format json
+moomoo quote subscribe --symbols HK.00700 --types quote,order_book --duration 20s
 moomoo snapshot HK.00700 US.AAPL --format json
 moomoo broker HK.00700 --view history --days-before 5 --format json
 moomoo capital HK.00700 --view distribution --format json
@@ -186,7 +187,7 @@ Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.
 | Command | Purpose | Key options |
 | --- | --- | --- |
 | `moomoo quote <symbol...>` | Get real-time quotes for one or more securities. | Add `--format json` for scripts. |
-| `moomoo quote subscribe` | Subscribe to realtime pushes for a bounded time. | `--symbols`, `--types`, `--duration` (default `20s`), `--max-messages` (default `50`). Output and protocol: [docs/quote-subscribe.md](docs/quote-subscribe.md) |
+| `moomoo quote subscribe` | Subscribe to real-time quote pushes for a bounded time. | `--symbols`, `--types`, `--duration`, `--max-messages`; see [Market Data Subscriptions](#market-data-subscriptions). |
 | `moomoo basicinfo <symbol...>` | Get static symbol information in batch. | Add `--format json` for complete fields. |
 | `moomoo snapshot <symbol...>` | Get market snapshots in batch. | Add `--format json` for complete fields. |
 | `moomoo kline <symbol>` | Get the latest K-line bars. | `--num`, `--ktype`, `--autype`, `--extended-time`, `--format json` |
@@ -199,6 +200,37 @@ Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.
 | `moomoo search [keyword]` | Search community content, news, or securities by keyword. Default `--type` is `community`. | `--keyword`, `--page-size` (news 1–50, default 10; community and feed default 20), `--lang`, `--format json` |
 
 Additional quote REST commands include aggregated views such as `broker`, `capital`, `company`, `corporate-actions`, `financials`, `option-data`, `plate`, `research`, `shareholders`, `short`, `watchlist`, and `valuation`, plus standalone screen/list commands such as `stock-screen`, `warrant-screen`, `option-screen`, `future-info`, `market-state`, and `trading-days`. See `.local_docs/moomoo-cli/docs/quote-cli-guide.md` for the full Quote command guide.
+
+#### Market Data Subscriptions
+
+Sign in with `moomoo auth login` and ensure your account has quote permission. Subscribe to one or more symbols and data types:
+
+```bash
+moomoo quote subscribe --symbols HK.00700,US.AAPL --types quote,order_book --duration 20s
+moomoo quote subscribe --symbols US.AAPL --types kline --kline-period 1m --kline-adjust none
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--symbols` | Required | Comma-separated `MARKET.CODE` symbols. |
+| `--types` | `quote` | Comma-separated types: `quote`, `order_book`, `ticker`, `kline`. Each type applies to every symbol. |
+| `--duration` | `20s` | Maximum listening time; must be greater than zero and at most `30m`. |
+| `--max-messages` | `50` | Stop after this many subscribed pushes; `0` disables the message limit. |
+| `--kline-period` | `1m` | K-line period: `1m`, `3m`, `5m`, `10m`, `15m`, `30m`, `60m`, `120m`, `180m`, `240m`, `1D`, `1W`, `1M`, `1Q`, or `1Y`. Used when subscribing to `kline`. |
+| `--kline-adjust` | `none` | K-line adjustment: `none`, `forward`, `forward_exclude_dividend`, or `forward_include_dividend`. Used when subscribing to `kline`. |
+
+The command stops when either limit is reached. It prints successful responses and pushes to stdout as compact JSON lines, regardless of `--format`. A successful subscription acknowledgement has `ret_code` `0` and `data.id` `sub-1`; push messages have a `type` field:
+
+| `--types` value | Push `type` |
+| --- | --- |
+| `quote` | `QUOTE` |
+| `order_book` | `ORDER_BOOK`, and `BROKER_QUEUE` when the server attaches a broker queue. |
+| `ticker` | `TICKER` |
+| `kline` | `KLINE` |
+
+`BROKER_QUEUE` is not a separate `--types` value. It may arrive with `order_book` for eligible symbols and counts toward `--max-messages`. `MARKET_STATE` messages are printed but do not count toward the limit. `moomoo broker` is a separate REST query.
+
+The command uses the stored OAuth token without printing it and connects to the quote WebSocket endpoint derived from `api_base` (for example, `wss://webapi-quote.moomoo.com/ws`). It sends authentication and subscription requests, maintains the connection with ping/pong, refreshes the token about every five minutes, and reconnects and resubscribes after a disconnect while the time limit remains. A rejected authentication or subscription stops the command with an error. See the [quote push overview](https://open.moomoo.com/api/quote/push/overview) for protocol details.
 
 ### Securities Accounts and Positions
 
