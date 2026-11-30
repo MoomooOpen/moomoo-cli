@@ -196,7 +196,7 @@ Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.
 | `moomoo order-book <symbol>` | Get real-time order book depth. | `--num`, `--format json`; `depth` is an alias. |
 | `moomoo rank [type]` | Show market rankings. | `volume`, `turnover`, `gainers`, `losers`, `amplitude`; `--market`, `--count` |
 | `moomoo option chain <symbol>` | Query an underlying's option chain. | `--start`, `--end`, `--index-option-type`, `--filter-standard` |
-| `moomoo search [keyword]` | Search news, community content, or securities by keyword. | `--type news/community/feed`, `--keyword`, `--page-size`, `--lang`, `--format json` |
+| `moomoo search [keyword]` | Search community content, news, or securities by keyword. Default `--type` is `community`. | `--keyword`, `--page-size` (news 1–50, default 10; community and feed default 20), `--lang`, `--format json` |
 
 Additional quote REST commands include aggregated views such as `broker`, `capital`, `company`, `corporate-actions`, `financials`, `option-data`, `plate`, `research`, `shareholders`, `short`, `watchlist`, and `valuation`, plus standalone screen/list commands such as `stock-screen`, `warrant-screen`, `option-screen`, `future-info`, `market-state`, and `trading-days`. See `.local_docs/moomoo-cli/docs/quote-cli-guide.md` for the full Quote command guide.
 
@@ -214,17 +214,17 @@ Securities order writes default to dry-run. Preview first, then re-run with `--e
 
 | Command | Purpose | Key options |
 | --- | --- | --- |
-| `moomoo order buy <symbol> <qty>` | Preview a securities buy order; submit with `--execute`. | `--account`, `--price`, `--type`, `--time-in-force`, `--lot-type`, `--session`, `--remark`, `--execute` |
-| `moomoo order sell <symbol> <qty>` | Preview a securities sell order; submit with `--execute`. | Same core order options as `order buy`. |
-| `moomoo order place <qty>` | Preview advanced securities orders; submit with `--execute`. | `--symbol`, `--side`, `--order-class`, `--multi-leg-info`; supports `BUY`, `SELL`, `SELL_SHORT`, `BUY_BACK`, conditional, and multi-leg orders. |
-| `moomoo order modify <order-id>` | Preview quantity, price, or trigger price changes; submit with `--execute`. | `--account`, `--exchange`, `--qty`, `--price`, `--aux-price`, `--execute` |
+| `moomoo order buy <symbol> <qty>` | Preview a securities buy order; submit with `--execute`. `qty` is a decimal string. JP accounts with more than one sub-account need `--sub-acc-id`. | `--account`, `--sub-acc-id`, `--price`, `--type`, `--time-in-force`, `--lot-type`, `--session`, `--remark`, `--execute` |
+| `moomoo order sell <symbol> <qty>` | Preview a securities sell order; submit with `--execute`. Same quantity and `--sub-acc-id` rules as buy. | Same core order options as `order buy`. |
+| `moomoo order place <qty>` | Preview advanced securities orders; submit with `--execute`. `qty` is a decimal string. | `--symbol`, `--side`, `--sub-acc-id`, `--order-class`, `--multi-leg-info`; supports `BUY`, `SELL`, `SELL_SHORT`, `BUY_BACK`, conditional, and multi-leg orders. |
+| `moomoo order modify <order-id>` | Preview quantity, price, or trigger price changes; submit with `--execute`. `--qty` is a decimal string. | `--account`, `--exchange`, `--qty`, `--price`, `--aux-price`, `--execute` |
 | `moomoo order cancel <order-id>` | Preview cancel; submit with `--execute`. | `--account`, `--exchange`, `--execute` |
-| `moomoo order list --account <account-id> --market <market>` | List open orders and recent related orders. | `--page-size`, `--format json` |
-| `moomoo order history --account <account-id> --market <market>` | List historical orders. | `--symbol`, `--start`, `--end`, `--page-size`, `--format json` |
+| `moomoo order list --account <account-id> --market <market>` | List open orders and recent related orders. Later pages are fetched automatically. | `--page-size` (1–100, default 50), optional starting `--page-flag`, `--format json` |
+| `moomoo order history --account <account-id> --market <market>` | List historical orders. Omitted `--start`/`--end` let the server use a 90-day window. | `--symbol`, `--start`, `--end`, `--page-size`, optional starting `--page-flag`, `--format json` |
 | `moomoo order detail <order-id> [order-id...]` | Show detailed order information for up to 100 order IDs. | `--account`, `--exchange`, `--format json` |
-| `moomoo order max-qty <symbol>` | Query maximum cash buy, margin buy, position sell, short sell, and buy-back quantities. | `--account`, `--type`, `--price`, `--order-id`, `--format json` |
-| `moomoo deal --account <account-id> --market <market>` | List today's trades. | `--page-size`, `--format json` |
-| `moomoo deal history --account <account-id> --market <market>` | List historical trades. | `--symbol`, `--start`, `--end`, `--page-size`, `--format json` |
+| `moomoo order max-qty <symbol>` | Query maximum cash buy, margin buy, position sell, short sell, and buy-back quantities. JP accounts with more than one sub-account need `--sub-acc-id`. | `--account`, `--sub-acc-id`, `--type`, `--price`, `--order-id`, `--format json` |
+| `moomoo deal --account <account-id> --market <market>` | List today's trades. Later pages are fetched automatically. | `--page-size` (1–100, default 50), optional starting `--page-flag`, `--format json` |
+| `moomoo deal history --account <account-id> --market <market>` | List historical trades. Omitted `--start`/`--end` let the server use a 90-day window. | `--symbol`, `--start`, `--end`, `--page-size`, optional starting `--page-flag`, `--format json` |
 
 ```bash
 moomoo order buy US.AAPL 1 --type limit --price 180
