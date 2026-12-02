@@ -1,5 +1,6 @@
 .local_docs/
 .idea/
+.DS_Store
 /skills/
 /npm/vendor/
 /dist/
