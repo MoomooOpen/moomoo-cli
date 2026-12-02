@@ -20,6 +20,7 @@ func TestBuildPlaceOrderRequestDefaultsToMarketOrder(t *testing.T) {
 	}()
 	cfg = &config.Config{DefaultAcct: "account-1"}
 	orderFlags = struct {
+		clientRequestID  string
 		price            string
 		auxPrice         string
 		qty              string
@@ -72,6 +73,7 @@ func TestBuildPlaceOrderRequestNormalizesHKSymbol(t *testing.T) {
 	}()
 	cfg = &config.Config{DefaultAcct: "account-1"}
 	orderFlags = struct {
+		clientRequestID  string
 		price            string
 		auxPrice         string
 		qty              string

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"os"
 	"sort"
 	"strconv"
@@ -40,6 +41,12 @@ const (
 
 // Price format precision for order display.
 const orderPriceFormat = "%.3f"
+
+const (
+	clientRequestIDFlagName  = "client-request-id"
+	idempotentReplayedHeader = "X-Idempotent-Replayed"
+	retryAfterHeader         = "Retry-After"
+)
 
 // Quantity argument position index.
 const qtyArgIndex = 1
@@ -130,6 +137,7 @@ var orderStatusLabels = map[string]string{
 
 // orderFlags holds shared flag values for order subcommands.
 var orderFlags struct {
+	clientRequestID  string
 	price            string
 	auxPrice         string
 	qty              string
@@ -271,6 +279,9 @@ func init() {
 	registerMaxQtyFlags(orderMaxQtyCmd)
 	registerComboInfoFlags(orderComboInfoCmd)
 	orderFeesCmd.Flags().StringP("account", "a", "", "Trading account ID")
+	for _, command := range []*cobra.Command{orderBuyCmd, orderSellCmd, orderPlaceCmd, orderModifyCmd, orderCancelCmd} {
+		registerClientRequestIDFlag(command)
+	}
 	registerExecuteFlag(orderBuyCmd, &orderFlags.execute)
 	registerExecuteFlag(orderSellCmd, &orderFlags.execute)
 	registerExecuteFlag(orderPlaceCmd, &orderFlags.execute)
@@ -296,6 +307,10 @@ func registerGenericPlaceFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&orderFlags.symbol, "symbol", "", securitySymbolUsage+" (default: empty; required for non-multi-leg orders)")
 	cmd.Flags().StringVar(&orderFlags.side, "side", "", "Order side: BUY, SELL, SELL_SHORT, BUY_BACK (required; default: empty)")
 	_ = cmd.MarkFlagRequired("side")
+}
+
+func registerClientRequestIDFlag(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&orderFlags.clientRequestID, clientRequestIDFlagName, "", "Idempotency key: 16–64 ASCII letters, digits, - or _ (default: generated at submission)")
 }
 
 func registerPlaceFlags(cmd *cobra.Command) {
@@ -428,6 +443,24 @@ func runGenericPlaceOrder(cmd *cobra.Command, args []string) error {
 	return submitOrder(cmd, req)
 }
 
+func addClientRequestIDPreview(preview map[string]any, id string) {
+	if len(id) > 0 {
+		preview["client_request_id"] = id
+	}
+}
+
+func reportOrderIdempotency(headers http.Header, requestErr error, requestID string) {
+	replayed := headers.Get(idempotentReplayedHeader)
+	if replayed == "true" || replayed == "false" {
+		fmt.Fprintf(os.Stderr, "Idempotent response replayed: %s\n", replayed)
+	}
+	if requestErr != nil && len(requestID) > 0 {
+		if seconds, err := strconv.Atoi(headers.Get(retryAfterHeader)); err == nil && seconds >= 0 {
+			fmt.Fprintf(os.Stderr, "Retry after %d seconds with the same client request ID and request.\n", seconds)
+		}
+	}
+}
+
 func placeOrderPreview(req service.PlaceOrderRequest) map[string]any {
 	preview := map[string]any{
 		"side":        req.Side,
@@ -439,6 +472,7 @@ func placeOrderPreview(req service.PlaceOrderRequest) map[string]any {
 		"sub_acc_id":  req.SubAccountID,
 		"position_id": req.PositionID,
 	}
+	addClientRequestIDPreview(preview, req.ClientRequestID)
 	if req.ExpireTime > 0 {
 		preview["expire_time"] = req.ExpireTime
 	}
@@ -474,7 +508,10 @@ func buildPlaceOrderRequest(rawSymbol, rawQty, side string) (service.PlaceOrderR
 	if err != nil {
 		return service.PlaceOrderRequest{}, err
 	}
-	req := service.PlaceOrderRequest{Account: account, Qty: qty, QtyText: strings.TrimSpace(rawQty)}
+	if err := service.ValidateClientRequestID(orderFlags.clientRequestID); err != nil {
+		return service.PlaceOrderRequest{}, err
+	}
+	req := service.PlaceOrderRequest{Account: account, Qty: qty, QtyText: strings.TrimSpace(rawQty), ClientRequestID: orderFlags.clientRequestID}
 	if err := applyPlaceOrderFlags(&req, rawSymbol, side); err != nil {
 		return service.PlaceOrderRequest{}, err
 	}
@@ -707,12 +744,23 @@ func confirmAction(prompt string) bool {
 
 // submitOrder calls the trade service to place the order and prints the result.
 func submitOrder(cmd *cobra.Command, req service.PlaceOrderRequest) error {
+	requestID, err := ensureClientRequestID(req.ClientRequestID)
+	if err != nil {
+		return err
+	}
+	req.ClientRequestID = requestID
 	ctx := cmdContext(cmd)
+	var headers http.Header
+	req.ResponseHeaders = &headers
 	order, err := tradeSvc.PlaceOrder(ctx, req)
+	reportOrderIdempotency(headers, err, req.ClientRequestID)
 	if err != nil {
 		orderID, confirmErr := handleOrderConfirmation(ctx, err, "Confirm order with broker?")
 		if confirmErr != nil {
 			return fmt.Errorf("placing order: %w", confirmErr)
+		}
+		if err := service.ValidatePlacedOrderID(orderID); err != nil {
+			return fmt.Errorf("placing order: %w", err)
 		}
 		order = &service.Order{
 			OrderID: orderID,
@@ -745,29 +793,33 @@ func runModifyOrder(cmd *cobra.Command, args []string) error {
 	if err != nil || !proceed {
 		return err
 	}
+	return submitModifyOrder(cmd, args[0], req)
+}
 
+func submitModifyOrder(cmd *cobra.Command, orderID string, req service.ModifyOrderRequest) error {
+	requestID, err := ensureClientRequestID(req.ClientRequestID)
+	if err != nil {
+		return err
+	}
+	req.ClientRequestID = requestID
 	ctx := cmdContext(cmd)
-	order, err := tradeSvc.ModifyOrder(ctx, args[0], req)
+	var headers http.Header
+	req.ResponseHeaders = &headers
+	order, err := tradeSvc.ModifyOrder(ctx, orderID, req)
+	reportOrderIdempotency(headers, err, req.ClientRequestID)
 	if err != nil {
 		if _, confirmErr := handleOrderConfirmation(ctx, err, "Confirm order modification with broker?"); confirmErr != nil {
 			return fmt.Errorf("modifying order: %w", confirmErr)
 		}
 		order = &service.Order{
-			OrderID: args[0],
+			OrderID: orderID,
 			Type:    orderTypeModified,
 			Price:   parseDisplayPrice(req.Price),
 			Qty:     req.Qty,
 		}
 		order.SetDisplayValues(req.Price, req.QtyText)
-		printResult(order, func() {
-			renderSingleOrder(order)
-		})
-		return nil
 	}
-
-	printResult(order, func() {
-		renderSingleOrder(order)
-	})
+	printResult(order, func() { renderSingleOrder(order) })
 	return nil
 }
 
@@ -795,6 +847,9 @@ func handleOrderConfirmation(ctx context.Context, err error, prompt string) (str
 
 // buildModifyOrderRequest parses flags into a ModifyOrderRequest.
 func buildModifyOrderRequest() (service.ModifyOrderRequest, error) {
+	if err := service.ValidateClientRequestID(orderFlags.clientRequestID); err != nil {
+		return service.ModifyOrderRequest{}, err
+	}
 	account := resolveAccount(orderFlags.account)
 	if len(account) == 0 {
 		return service.ModifyOrderRequest{}, fmt.Errorf("account ID is required; use --account or configure default_account")
@@ -803,46 +858,50 @@ func buildModifyOrderRequest() (service.ModifyOrderRequest, error) {
 	if err != nil || len(qtyText) == 0 {
 		return service.ModifyOrderRequest{}, fmt.Errorf("qty must be greater than 0")
 	}
-	qtyValue, _ := strconv.ParseFloat(qtyText, qtyParseBitSize)
 	if len(strings.TrimSpace(orderFlags.exchange)) == 0 {
 		return service.ModifyOrderRequest{}, fmt.Errorf("exchange is required")
 	}
+	qtyValue, _ := strconv.ParseFloat(qtyText, qtyParseBitSize)
+	req := service.ModifyOrderRequest{
+		ClientRequestID: orderFlags.clientRequestID,
+		Account:         account, Exchange: strings.ToUpper(strings.TrimSpace(orderFlags.exchange)),
+		Qty: int64(qtyValue), QtyText: qtyText,
+	}
+	if err := applyModifyOrderOptions(&req); err != nil {
+		return service.ModifyOrderRequest{}, err
+	}
+	return req, nil
+}
+
+func applyModifyOrderOptions(req *service.ModifyOrderRequest) error {
 	price, err := normalizePriceString(orderFlags.price)
 	if err != nil {
-		return service.ModifyOrderRequest{}, fmt.Errorf("invalid price: %w", err)
+		return fmt.Errorf("invalid price: %w", err)
 	}
 	auxPrice, err := normalizePriceString(orderFlags.auxPrice)
 	if err != nil {
-		return service.ModifyOrderRequest{}, fmt.Errorf("invalid aux-price: %w", err)
+		return fmt.Errorf("invalid aux-price: %w", err)
 	}
 	trailType, err := normalizeChoice(orderFlags.trailType, "trail type", "RATIO", "AMOUNT")
 	if err != nil {
-		return service.ModifyOrderRequest{}, err
+		return err
 	}
 	trailValue, err := normalizeOptionalDecimal(orderFlags.trailValue, "trail-value")
 	if err != nil {
-		return service.ModifyOrderRequest{}, err
+		return err
 	}
 	trailSpread, err := normalizeOptionalDecimal(orderFlags.trailSpread, "trail-spread")
 	if err != nil {
-		return service.ModifyOrderRequest{}, err
+		return err
 	}
 	algoInfo, err := parseOptionalJSONObject(orderFlags.algoInfo, "algo-info")
 	if err != nil {
-		return service.ModifyOrderRequest{}, err
+		return err
 	}
-	return service.ModifyOrderRequest{
-		Account:     account,
-		Exchange:    strings.ToUpper(strings.TrimSpace(orderFlags.exchange)),
-		Qty:         int64(qtyValue),
-		QtyText:     qtyText,
-		Price:       price,
-		AuxPrice:    auxPrice,
-		TrailType:   trailType,
-		TrailValue:  trailValue,
-		TrailSpread: trailSpread,
-		AlgoInfo:    algoInfo,
-	}, nil
+	req.Price, req.AuxPrice = price, auxPrice
+	req.TrailType, req.TrailValue, req.TrailSpread = trailType, trailValue, trailSpread
+	req.AlgoInfo = algoInfo
+	return nil
 }
 
 func modifyOrderPreview(orderID string, req service.ModifyOrderRequest) map[string]any {
@@ -855,6 +914,7 @@ func modifyOrderPreview(orderID string, req service.ModifyOrderRequest) map[stri
 		"exchange":  req.Exchange,
 		"account":   req.Account,
 	}
+	addClientRequestIDPreview(preview, req.ClientRequestID)
 	if req.TrailType != "" {
 		preview["trail_type"] = req.TrailType
 	}
@@ -920,19 +980,22 @@ func runCancelOrder(cmd *cobra.Command, args []string) error {
 	proceed, err := gateTradeExecution(
 		dryrun.OnOrder("cancel", orderID),
 		orderFlags.execute,
-		map[string]any{
-			"action":   "cancel",
-			"order_id": orderID,
-			"exchange": req.Exchange,
-			"account":  req.Account,
-		},
+		cancelOrderPreview(orderID, req),
 	)
 	if err != nil || !proceed {
 		return err
 	}
+	req.ClientRequestID, err = ensureClientRequestID(req.ClientRequestID)
+	if err != nil {
+		return err
+	}
 	ctx := cmdContext(cmd)
 
-	if err := tradeSvc.CancelOrder(ctx, orderID, req); err != nil {
+	var headers http.Header
+	req.ResponseHeaders = &headers
+	err = tradeSvc.CancelOrder(ctx, orderID, req)
+	reportOrderIdempotency(headers, err, req.ClientRequestID)
+	if err != nil {
 		if _, confirmErr := handleOrderConfirmation(ctx, err, "Confirm order cancellation with broker?"); confirmErr != nil {
 			return fmt.Errorf("cancelling order: %w", confirmErr)
 		}
@@ -944,8 +1007,20 @@ func runCancelOrder(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+func cancelOrderPreview(orderID string, req service.CancelOrderRequest) map[string]any {
+	preview := map[string]any{
+		"action": "cancel", "order_id": orderID,
+		"exchange": req.Exchange, "account": req.Account,
+	}
+	addClientRequestIDPreview(preview, req.ClientRequestID)
+	return preview
+}
+
 // buildCancelOrderRequest parses flags into a CancelOrderRequest.
 func buildCancelOrderRequest() (service.CancelOrderRequest, error) {
+	if err := service.ValidateClientRequestID(orderFlags.clientRequestID); err != nil {
+		return service.CancelOrderRequest{}, err
+	}
 	account := resolveAccount(orderFlags.account)
 	if len(account) == 0 {
 		return service.CancelOrderRequest{}, fmt.Errorf("account ID is required; use --account or configure default_account")
@@ -954,8 +1029,9 @@ func buildCancelOrderRequest() (service.CancelOrderRequest, error) {
 		return service.CancelOrderRequest{}, fmt.Errorf("exchange is required")
 	}
 	return service.CancelOrderRequest{
-		Account:  account,
-		Exchange: strings.ToUpper(strings.TrimSpace(orderFlags.exchange)),
+		ClientRequestID: orderFlags.clientRequestID,
+		Account:         account,
+		Exchange:        strings.ToUpper(strings.TrimSpace(orderFlags.exchange)),
 	}, nil
 }
 

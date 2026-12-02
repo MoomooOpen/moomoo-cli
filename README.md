@@ -112,7 +112,9 @@ moomoo crypto balance --account <account-id> --format json
 moomoo crypto order history --account <account-id> --symbol BTCUSD --format json
 ```
 
-Securities and crypto order writes default to dry-run. The first call validates and previews the request, returns a three-digit confirmation code, and does not submit. Re-run the same command with `--execute <code>` to place, modify, or cancel.
+Securities and crypto order writes default to dry-run. The first call validates and previews the request, returns a three-digit confirmation code, and does not submit. Re-run the same command with `--execute <code>` to place, modify, or cancel. If a successful placement response has no order ID, the result is unknown; check current and historical orders before retrying.
+
+Securities order buy, sell, place, modify, and cancel accept `--client-request-id` (16–64 ASCII letters, digits, `-`, or `_`). If omitted, the CLI generates a UUID when the operation is submitted and prints it to stderr before sending the request. Automatic retries reuse that key. For a later manual retry within 10 minutes, pass the same key with `--client-request-id` and keep the request identical; a newly generated key is a new request. If the result is uncertain, check order status before retrying. The CLI shows replay status on stderr. If the server returns `Retry-After` on an error, the CLI stops automatic retries and reports the requested wait time.
 
 ## Update
 
@@ -259,8 +261,8 @@ Securities order writes default to dry-run. Preview first, then re-run with `--e
 | `moomoo deal history --account <account-id> --market <market>` | List historical trades. Omitted `--start`/`--end` let the server use a 90-day window. | `--symbol`, `--start`, `--end`, `--page-size`, optional starting `--page-flag`, `--format json` |
 
 ```bash
-moomoo order buy US.AAPL 1 --type limit --price 180
-moomoo order buy US.AAPL 1 --type limit --price 180 --execute 203
+moomoo order buy US.AAPL 1 --type limit --price 180 --client-request-id <unique-request-id>
+moomoo order buy US.AAPL 1 --type limit --price 180 --client-request-id <unique-request-id> --execute <confirmation_code>
 ```
 
 ### Simulated Trading
