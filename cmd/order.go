@@ -306,7 +306,7 @@ func registerPlaceFlags(cmd *cobra.Command) {
 	cmd.Flags().Int64Var(&orderFlags.expireTime, "expire-time", 0, "GTD expiry as a microsecond timestamp (required when time-in-force is GTD)")
 	cmd.Flags().StringVar(&orderFlags.lotType, "lot-type", "", "HK or JP stock lot type: ROUND, ODD (default: empty; determined by server)")
 	cmd.Flags().StringVar(&orderFlags.remark, "remark", "", "Order remark, up to 64 bytes (default: empty)")
-	cmd.Flags().StringVar(&orderFlags.session, "session", "", "Trading session: RTH, RTH+Pre/Post-Mkt, OVERNIGHT, ALL_DAY (default: empty; determined by server)")
+	cmd.Flags().StringVar(&orderFlags.session, "session", "", "Trading session: RTH, RTH+Pre/Post-Mkt, Post-Mkt, OVERNIGHT, ALL_DAY (default: empty; determined by server)")
 	cmd.Flags().StringVar(&orderFlags.auxPrice, "aux-price", "", "Conditional trigger price as a string (default: empty; omitted)")
 	cmd.Flags().StringVar(&orderFlags.orderClass, "order-class", "", "Order class: MLEG (default: empty; regular order)")
 	cmd.Flags().StringVar(&orderFlags.multiLegInfo, "multi-leg-info", "", "Multi-leg order JSON object (default: empty)")
@@ -383,7 +383,7 @@ func registerMaxQtyFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&orderFlags.price, "price", "", "Reference price as a string (default: empty; required for non-market orders)")
 	cmd.Flags().StringVar(&orderFlags.subAccount, "sub-acc-id", "", "JP sub_acc_id from the account's tradable sub_accounts (default: the only sub_acc_id when the account has one)")
 	cmd.Flags().StringVar(&orderFlags.positionID, "position-id", "", "Position ID. When set, max sell and buy-back are calculated for this position")
-	cmd.Flags().StringVar(&orderFlags.session, "session", "", "Trading session: RTH, RTH+Pre/Post-Mkt, OVERNIGHT, ALL_DAY (default: empty)")
+	cmd.Flags().StringVar(&orderFlags.session, "session", "", "Trading session: RTH, RTH+Pre/Post-Mkt, Post-Mkt, OVERNIGHT, ALL_DAY (default: empty)")
 	cmd.Flags().StringVarP(&orderFlags.typ, "type", "t", defaultOrderType, "Order type: limit, market (default: market)")
 	cmd.Flags().StringVar(&orderFlags.orderID, "order-id", "", "Original order ID when modifying an order (default: empty)")
 	cmd.Flags().StringVarP(&orderFlags.account, "account", "a", "", "Trading account (default: configured default_account)")
@@ -594,7 +594,7 @@ func normalizeTradingSession(value string) (string, error) {
 		return "", nil
 	}
 	switch value {
-	case "RTH", "RTH+Pre/Post-Mkt", "OVERNIGHT", "ALL_DAY":
+	case "RTH", "RTH+Pre/Post-Mkt", "Post-Mkt", "OVERNIGHT", "ALL_DAY":
 		return value, nil
 	default:
 		return "", fmt.Errorf("unsupported trading session %q", value)

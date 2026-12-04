@@ -160,6 +160,16 @@ func TestBuildPlaceOrderRequestSupportsAdvancedFields(t *testing.T) {
 	}
 }
 
+func TestNormalizeTradingSessionAcceptsPostMkt(t *testing.T) {
+	got, err := normalizeTradingSession(" Post-Mkt ")
+	if err != nil || got != "Post-Mkt" {
+		t.Fatalf("session = %q, err = %v", got, err)
+	}
+	if _, err := normalizeTradingSession("NOT_A_SESSION"); err == nil {
+		t.Fatal("normalizeTradingSession() expected error")
+	}
+}
+
 func TestConfirmActionAcceptsExplicitYes(t *testing.T) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
