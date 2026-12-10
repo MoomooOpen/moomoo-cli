@@ -24,6 +24,7 @@ const (
 	MarketHKCC = "HKCC"
 	MarketBMD  = "BMD"
 	MarketBMS  = "BMS"
+	MarketKS   = "KS"
 )
 
 // knownMarkets contains market prefixes recognised by the moomoo API.
@@ -44,6 +45,7 @@ var knownMarkets = map[string]bool{
 	MarketHKCC: true,
 	MarketBMD:  true,
 	MarketBMS:  true,
+	MarketKS:   true,
 }
 
 // HK stock code width for zero-padding.
@@ -124,6 +126,9 @@ func isAllDigits(s string) bool {
 // normalizeCode applies market-specific normalization.
 // HK stock codes are zero-padded to 5 digits.
 func normalizeCode(code, market string) string {
+	if market == MarketKS {
+		return code
+	}
 	if market == MarketHK && isAllDigits(code) {
 		return padLeft(code, '0', hkCodeWidth)
 	}

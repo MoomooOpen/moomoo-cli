@@ -31,7 +31,8 @@ var quoteCmd = &cobra.Command{
 
 Supported symbol formats:
   HK.09988     Hong Kong stocks
-  US.AAPL      US stocks`,
+  US.AAPL      US stocks
+  KS.KXNFLGAME-26DEC07DALSEA-SEA  Event contracts`,
 	Example: `  moomoo quote HK.00700
   moomoo quote US.AAPL
   moomoo quote US.AAPL --format json`,

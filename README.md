@@ -184,7 +184,7 @@ This section summarizes the supported authentication, market data, securities tr
 
 ### Market Data
 
-Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.00700`, `US.AAPL`, `JP.7203` and `CC.BTC`. Hong Kong numeric codes are normalized to five digits, so `HK.700` is sent as `HK.00700`. `moomoo search [keyword]` is the exception: it accepts a plain search keyword such as `AAPL` or `renewable energy`, and the CLI sends that keyword through the backend `symbol` query field without symbol-format validation.
+Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.00700`, `US.AAPL`, `JP.7203`, `CC.BTC` and event-contract symbols such as `KS.KXNFLGAME-26DEC07DALSEA-SEA`. Hong Kong numeric codes are normalized to five digits, so `HK.700` is sent as `HK.00700`. `moomoo search [keyword]` is the exception: it accepts a plain search keyword such as `AAPL` or `renewable energy`, and the CLI sends that keyword through the backend `symbol` query field without symbol-format validation.
 
 | Command | Purpose | Key options |
 | --- | --- | --- |
