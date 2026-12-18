@@ -1130,7 +1130,7 @@ func buildOrderDetailsRequest(orderIDs []string) (service.OrderDetailsRequest, e
 	}, nil
 }
 
-// runMaxOrderQty handles the max-qty subcommand.
+// runOrderFees handles the order fees subcommand.
 func runOrderFees(cmd *cobra.Command, args []string) error {
 	account, err := cmd.Flags().GetString("account")
 	if err != nil {
