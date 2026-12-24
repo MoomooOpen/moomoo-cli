@@ -683,6 +683,9 @@ func runQuoteREST(cmd *cobra.Command, args []string, spec *quoteRESTSpec) error 
 		if err != nil {
 			return err
 		}
+		if err = validateRequiredRESTFlag(cmd, p, value, ok); err != nil {
+			return err
+		}
 		if !ok {
 			continue
 		}
@@ -778,10 +781,10 @@ func resolveQuoteRESTKeyword(cmd *cobra.Command, args []string, spec *quoteRESTS
 	param := quoteRESTKeywordParam(spec)
 	keyword := defaultQuoteRESTKeyword(param)
 	if param.Default != "" {
-		keyword = resolveDateToken(param.Default)
+		keyword = param.Default
 	}
 	if fv, err := cmd.Flags().GetString(quoteRESTFlagName(param)); err == nil && fv != "" {
-		keyword = resolveDateToken(fv)
+		keyword = fv
 	}
 	if len(args) > 0 {
 		keyword = args[0]
@@ -1001,8 +1004,25 @@ func isRESTStringFlag(cmd *cobra.Command, name string) bool {
 	return flag != nil && flag.Value.Type() == "string"
 }
 
+func validateRequiredRESTFlag(cmd *cobra.Command, p quoteRESTParam, value any, present bool) error {
+	if !p.Required || p.Source == "path" {
+		return nil
+	}
+	name := quoteRESTFlagName(p)
+	if !cmd.Flags().Changed(name) && p.Default == "" {
+		return fmt.Errorf("--%s is required", name)
+	}
+	text, isText := value.(string)
+	if !present || value == nil || (isText && strings.TrimSpace(text) == "") {
+		return fmt.Errorf("--%s is required", name)
+	}
+	return nil
+}
+
 func parseRESTFlagString(name string, p quoteRESTParam, value string) (any, bool, error) {
-	value = resolveDateToken(value)
+	if isRESTDateField(p.Name) {
+		value = resolveDateToken(value)
+	}
 	if value == "" {
 		return nil, false, nil
 	}
@@ -1021,6 +1041,15 @@ func parseRESTFlagString(name string, p quoteRESTParam, value string) (any, bool
 		return code, true, nil
 	}
 	return value, true, nil
+}
+
+func isRESTDateField(name string) bool {
+	switch name {
+	case "start", "end", "date", "expire_time":
+		return true
+	default:
+		return strings.HasSuffix(name, "_date")
+	}
 }
 
 func putRESTValue(query url.Values, body map[string]any, hasBody bool, p quoteRESTParam, value any) {

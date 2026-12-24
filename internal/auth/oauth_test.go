@@ -136,7 +136,7 @@ func TestBuildAuthorizationURLWithBase(t *testing.T) {
 		Method:        "S256",
 	}
 	authURL := BuildAuthorizationURLWithBase(
-		"https://sandbox.moomoo.com/", "cid-001", "http://127.0.0.1:18888/callback", pkce, "state-abc",
+		"https://sandbox.moomoo.com/", "cid-001", "http://127.0.0.1:18888/callback", pkce, "state-abc", true,
 	)
 	parsed, err := url.Parse(authURL)
 	if err != nil {
@@ -147,6 +147,9 @@ func TestBuildAuthorizationURLWithBase(t *testing.T) {
 	}
 	if !strings.HasSuffix(parsed.Path, authorizeURL) {
 		t.Fatalf("path = %q, want suffix %q", parsed.Path, authorizeURL)
+	}
+	if got := parsed.Query().Get("prompt"); got != "consent" {
+		t.Fatalf("reauthorization prompt = %q, want consent", got)
 	}
 }
 

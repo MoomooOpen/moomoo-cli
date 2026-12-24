@@ -60,7 +60,7 @@ func testQuoteCodeQueryParameter(t *testing.T, id, input, code string, args []st
 	}
 }
 
-func TestQuoteRESTSearchKeywordFlagUsesSymbolQuery(t *testing.T) {
+func TestLegacyQuoteRESTSymbolParamCanExposeKeywordFlag(t *testing.T) {
 	spec := quoteRESTSearchTestSpec()
 	cmd := &cobra.Command{}
 	param := spec.Params[0]

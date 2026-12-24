@@ -27,6 +27,7 @@ const (
 	tokenDetailPermissionAvailable  = "local quote or trade permission available"
 	tokenDetailNoPermission         = "no local quote or trade permission"
 	tokenDetailRefreshFailurePrefix = "refresh failed"
+	tokenDetailStillExpired         = "token is still expired or near expiry after refresh check"
 )
 
 type endpointCheck struct {
@@ -113,6 +114,9 @@ func checkToken(ctx context.Context, client *http.Client) sessionCheck {
 		store, err = refreshTokenIfExpired(effectiveTokenFile(), store)
 		if err != nil {
 			return sessionCheck{Token: tokenExpired, Detail: fmt.Sprintf("%s: %v", tokenDetailRefreshFailurePrefix, err)}
+		}
+		if store.IsExpired() {
+			return sessionCheck{Token: tokenExpired, Detail: tokenDetailStillExpired}
 		}
 	}
 	store.EnrichMetadata()

@@ -4,9 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/MoomooOpen/moomoo-cli/internal/auth"
+	"github.com/MoomooOpen/moomoo-cli/internal/config"
+	"github.com/zalando/go-keyring"
 )
 
 func TestProbeEndpointAcceptsAnyHTTPResponse(t *testing.T) {
@@ -38,6 +42,26 @@ func TestTokenStatusFromPermissions(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestCheckTokenRejectsExpiredTokenWhenRefreshIsSkipped(t *testing.T) {
+	keyring.MockInit()
+	previousConfig, previousTokenFile := cfg, tokenFile
+	t.Cleanup(func() { cfg, tokenFile = previousConfig, previousTokenFile })
+	tokenFile = filepath.Join(t.TempDir(), "token.enc")
+	cfg = &config.Config{APIBase: config.DefaultAPIBase}
+	store := &auth.TokenStore{
+		AccessToken: "test-token",
+		ExpiresAt:   time.Now().Add(-time.Hour),
+		Permissions: auth.PermissionInfo{Quote: true},
+	}
+	if err := store.Save(tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	result := checkToken(context.Background(), diagnosticHTTPClient())
+	if result.Token != tokenExpired || checkResultError(checkResult{Session: result}) == nil {
+		t.Fatalf("check accepted an expired token: %+v", result)
 	}
 }
 

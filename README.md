@@ -158,14 +158,17 @@ client_id
 client_id_api_base
 redirect_uri
 default_account
+token_file
 auto_update
 ```
 
+`config list --format json` returns a string-valued object and omits blank values; `config get <key>` prints plain text. Loading configuration can create a default file or migrate a stored non-default `api_base` back to the production base. `config init` starts login.
+
 ## Telemetry
 
-Each API call is reported to `https://ai-report.moomoo.com` so a failed or slow command can be traced back to your account without asking you to copy logs. The report is sent with the same OAuth access token as the call, which lets support match it to the session that just ran, see whether the CLI or an agent sent an invalid request, and tell you if your installed version is out of date.
+Business HTTP requests made through the reporting-enabled client produce a report per attempt to `https://ai-report.moomoo.com`. The report uses the session's OAuth access token so support can trace a failed or slow request. OAuth, login account-metadata lookup, connectivity checks, and update requests are outside this reporting path.
 
-A report includes the command name, HTTP method, API path, status code, duration, CLI version, operating system, architecture, agent name, and the sanitized request and response. Token, password, and secret fields are removed. Securities, account, and crypto trading payloads are masked. Quote and other calls keep the remaining request and response fields, including order IDs, so a specific request can be identified when you ask for help. There is no setting to turn reporting off.
+A report can include the command name, HTTP method, API path, status code, duration, CLI version, platform, agent name, and request and response data. Masking applies to structured fields, with broader masking for securities, account, and crypto payloads. It does not imply that every path, error string, or non-JSON response is scrubbed. There is no setting to turn reporting off.
 
 ## Command Reference
 
@@ -175,16 +178,23 @@ This section summarizes the supported authentication, market data, securities tr
 
 | Command | Purpose | Notes |
 | --- | --- | --- |
-| `moomoo auth login` | Start OAuth login. | Reuses a valid local token, refreshes when possible, or opens browser authorization when login is required. |
+| `moomoo auth login` | Start a new OAuth2 authorization. | Opens authorization even when already signed in; keeps the current token until the exchange succeeds. |
+| `moomoo auth login --reuse-token` | Prefer the existing session. | Reuses or refreshes the existing token before starting a new authorization. |
 | `moomoo auth login --no-browser` | Log in without opening a local browser. | Prints the authorization URL and waits for the callback URL to be pasted back into the terminal. |
-| `moomoo auth status` | Show local login and permission status. | Includes token status, expiry, account metadata, and quote or trade permission status. |
+| `moomoo auth status` | Show local login and permission status. | Includes the OAuth client ID, token expiry, account metadata, and quote and trade permissions. |
 | `moomoo auth logout` | Remove the stored OAuth token. | The next authenticated command will require login again. |
-| `moomoo auth register` | Register a new OAuth client. | Normal login reuses the existing client; run only when client registration must be refreshed. |
-| `moomoo check` | Verify token validity and API connectivity. | Checks the current API base and token state. |
+| `moomoo auth register` | Register a new OAuth client. | Login reuses a matching client or registers a new one if the API binding is missing or different. |
+| `moomoo check` | Check local session state and independently probe API reachability. | In JSON, check both `session.token` and `connectivity.api.ok`; exit 0 only describes the local session. |
+
+Run `moomoo auth login` to change granted permissions; no logout is needed. The CLI keeps the current token until the exchange succeeds. If you cancel or the exchange fails, the token is not replaced. Use `--no-browser` for manual authorization. Scripts that relied on `auth login` returning without a browser prompt when a valid token already exists can use `--reuse-token` to keep that behavior.
+
+`auth status --format json` reports the OAuth client ID as `token.client_id`, using the local client configuration if the token has no client ID. `trade_permissions` lists the recorded OAuth scopes, such as `trade:read` and `trade:write`, separately from the existing `permissions.trade` summary. An empty list means no trade scopes were granted; an omitted field means scope details are unavailable (`unknown` in the table for a stored token).
+
+`auth status` may refresh and save an expired or near-expiry token, or migrate a legacy keyring token. `check` does not verify the token against a business endpoint.
 
 ### Market Data
 
-Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.00700`, `US.AAPL`, `JP.7203`, `CC.BTC` and event-contract symbols such as `KS.KXNFLGAME-26DEC07DALSEA-SEA`. Hong Kong numeric codes are normalized to five digits, so `HK.700` is sent as `HK.00700`. `moomoo search [keyword]` is the exception: it accepts a plain search keyword such as `AAPL` or `renewable energy`, and the CLI sends that keyword through the backend `symbol` query field without symbol-format validation.
+Quote commands require quote permission. Symbols use `MARKET.CODE`, such as `HK.00700`, `US.AAPL`, `JP.7203`, `CC.BTC` and event-contract symbols such as `KS.KXNFLGAME-26DEC07DALSEA-SEA`. Hong Kong numeric codes are normalized to five digits, so `HK.700` is sent as `HK.00700`. `moomoo search [keyword]` is the exception: it accepts plain text such as `AAPL` or `renewable energy`, which it sends through the backend `keyword` query field without symbol-format validation.
 
 | Command | Purpose | Key options |
 | --- | --- | --- |
